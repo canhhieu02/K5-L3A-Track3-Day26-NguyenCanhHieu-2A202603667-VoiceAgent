@@ -76,11 +76,16 @@ def get_current_time(now: datetime | None = None) -> dict[str, Any]:
     Nhận ``now`` làm tham số để test offline mà không phụ thuộc đồng hồ thật.
     """
     now = (now or datetime.now(VN_TZ)).astimezone(VN_TZ)
+    # LLM hay so sánh giờ sai ("22 giờ 41 đã quá 23 giờ 59"), nên code tính sẵn thời gian còn lại
+    # đến 23 giờ 59 hôm nay — mốc hạn nộp trong tài liệu.
+    left = now.replace(hour=23, minute=59, second=0, microsecond=0) - now
+    minutes_left = max(0, int(left.total_seconds() // 60))
     return {
         "weekday": WEEKDAYS_VI[now.weekday()],
         "date": f"ngày {now.day} tháng {now.month} năm {now.year}",
         "time": f"{now.hour} giờ {now.minute:02d} phút",
         "timezone": "giờ Việt Nam, GMT+7",
+        "time_left_until_23_59_today": f"{minutes_left // 60} giờ {minutes_left % 60} phút",
     }
 
 
@@ -91,7 +96,8 @@ def time_tool_schema():
         name=GET_CURRENT_TIME,
         description=(
             "Lấy thứ, ngày và giờ hiện tại theo giờ Việt Nam. Gọi khi người dùng hỏi hôm nay, "
-            "bây giờ, mấy giờ rồi, hoặc cần biết thời điểm hiện tại để so với hạn nộp bài."
+            "bây giờ, mấy giờ rồi, hoặc cần biết thời điểm hiện tại để so với hạn nộp bài. "
+            "Kết quả có sẵn time_left_until_23_59_today: dùng trường này, không tự tính."
         ),
         properties={},
         required=[],

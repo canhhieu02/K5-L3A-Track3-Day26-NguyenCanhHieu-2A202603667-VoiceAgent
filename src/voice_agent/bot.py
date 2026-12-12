@@ -47,6 +47,10 @@ from .transcript import TranscriptLogger
 async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: AgentConfig):
     session_id = uuid.uuid4().hex[:8]
     transcript = TranscriptLogger(session_id)
+    # Log debug của phiên ra file để đo latency: voice-agent latency logs/run-<session>.log
+    run_log = logger.add(
+        transcript.path.with_name(f"run-{session_id}.log"), level="DEBUG", encoding="utf-8"
+    )
     kb = KnowledgeBase.from_file(cfg.knowledge_path)
     logger.info("Session {} | KB {} mục | {}", session_id, len(kb), cfg.summary())
 
@@ -117,7 +121,10 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
         logger.info("Client disconnected — transcript: {}", transcript.path)
         await runner.cancel()
 
-    await runner.run()
+    try:
+        await runner.run()
+    finally:
+        logger.remove(run_log)
 
 
 async def bot(runner_args: RunnerArguments):

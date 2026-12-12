@@ -24,7 +24,17 @@ def test_get_current_time_converts_to_vietnam_time():
 
 def test_default_uses_real_clock():
     out = get_current_time()
-    assert set(out) == {"weekday", "date", "time", "timezone"}
+    assert set(out) == {"weekday", "date", "time", "timezone", "time_left_until_23_59_today"}
+
+
+def test_time_left_until_deadline_is_computed_in_code():
+    """Lỗi thật: LLM kết luận "đã quá hạn" lúc 22 giờ 41. Code tính sẵn để LLM khỏi so sánh."""
+    assert get_current_time(datetime(2026, 12, 12, 22, 41, tzinfo=VN_TZ))[
+        "time_left_until_23_59_today"
+    ] == "1 giờ 18 phút"
+    # Sau 23 giờ 59 thì không âm.
+    late = get_current_time(datetime(2026, 12, 12, 23, 59, 30, tzinfo=VN_TZ))
+    assert late["time_left_until_23_59_today"] == "0 giờ 0 phút"
 
 
 def test_prompt_tells_llm_when_to_use_time_tool(base_env):
@@ -56,3 +66,10 @@ async def test_time_handler_returns_result():
 
     await make_time_handler()(Params())
     assert captured["timezone"] == "giờ Việt Nam, GMT+7"
+
+
+def test_prompt_keeps_price_and_weather_questions_on_knowledge_tool(base_env):
+    """Lỗi thật ở phiên 4c12fc5b: "giá vàng hôm nay" bị LLM gọi nhầm get_current_time."""
+    prompt = build_system_prompt(load_config(base_env))
+    assert "giá cả, thời tiết" in prompt
+    assert "không thêm lời khuyên" in prompt

@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
 
 from __future__ import annotations
 
@@ -133,6 +133,30 @@ def cmd_run(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, env=os.environ.copy())
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    """In latency từng lượt và trung bình/p90 từ log debug của phiên."""
+    from pathlib import Path
+
+    from .latency import read_turns, summarize
+
+    vad = load_config().vad_stop_secs if args.vad is None else args.vad
+    paths = [p for pattern in args.paths for p in sorted(Path().glob(pattern)) or [Path(pattern)]]
+    turns = [t for p in paths if p.exists() for t in read_turns(p)]
+    if not turns:
+        print("✗ Không tìm thấy lượt nào (log cần mốc 'User stopped' và 'Bot started speaking').")
+        return 1
+    for i, t in enumerate(turns, 1):
+        stt = f"{t.stt_s:.2f}s" if t.stt_s is not None else "  ?  "
+        print(f"{i:3d}. hệ thống {t.system_s:5.2f}s | STT {stt} | {t.text[:70]}")
+    sys_mean, sys_p90 = summarize([t.system_s for t in turns])
+    print(f"\nHệ thống (User stopped → Bot started): TB {sys_mean:.2f}s, p90 {sys_p90:.2f}s")
+    perceived = [p for t in turns if (p := t.perceived(vad)) is not None]
+    if perceived:
+        mean, p90 = summarize(perceived)
+        print(f"Ước tính người dùng cảm nhận (+ STT + VAD {vad}s): TB {mean:.2f}s, p90 {p90:.2f}s")
+    return 0
+
+
 def has_video_link(text: str) -> bool:
     """Có link file Google Drive không (chỉ kiểm tra dạng link, không kiểm tra quyền xem)."""
     return DRIVE_FILE_LINK.search(text) is not None
@@ -222,6 +246,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--host", default="localhost")
     run.add_argument("--port", type=int, default=7860)
     run.set_defaults(func=cmd_run)
+
+    lat = sub.add_parser("latency", help="Latency từng lượt từ logs/run-*.log (offline)")
+    lat.add_argument("paths", nargs="+", help="File log, chấp nhận glob như logs/run-*.log")
+    lat.add_argument("--vad", type=float, default=None, help="VAD_STOP_SECS lúc đo (mặc định .env)")
+    lat.set_defaults(func=cmd_latency)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check

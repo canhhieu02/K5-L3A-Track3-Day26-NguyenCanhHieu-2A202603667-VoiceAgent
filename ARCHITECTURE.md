@@ -55,9 +55,13 @@ AGENT_PERSONA=Bạn thân thiện, nói ngắn gọn như một trợ giảng. K
 
 - **System prompt** (`src/voice_agent/prompts.py`) bắt buộc: trả lời tiếng Việt, tối đa 3 câu,
   không markdown/emoji/gạch đầu dòng (vì câu trả lời sẽ được đọc); mọi câu hỏi kiến thức **phải**
-  gọi `search_knowledge` trước và chỉ dùng thông tin tool trả về.
-- **Khi nào gọi tool:** câu hỏi kiến thức → `search_knowledge`; câu hỏi thứ/ngày/giờ →
-  `get_current_time`; câu cần cả hai (ví dụ "giờ này còn kịp nộp không") → gọi cả hai rồi kết hợp.
+  gọi `search_knowledge` trước, chỉ dùng thông tin tool trả về và không thêm lời khuyên ngoài tài
+  liệu. Câu người dùng do STT chép lại nên prompt dặn LLM đoán ý gần nhất khi bị sai chính tả,
+  chỉ hỏi lại khi thật sự không đoán được.
+- **Khi nào gọi tool:** câu hỏi kiến thức → `search_knowledge`; **chỉ** câu hỏi chính thứ/ngày/giờ →
+  `get_current_time`. Câu về giá cả, thời tiết, tin tức dù có chữ "hôm nay" vẫn đi qua
+  `search_knowledge` (sửa sau lỗi thật "giá vàng hôm nay" bị đọc giờ, xem `docs/EVALUATION.md` mục 4).
+  `get_current_time` trả sẵn `time_left_until_23_59_today` để LLM không phải tự so sánh giờ.
   Chào hỏi, cảm ơn, tạm biệt thì không gọi tool.
 - **`found=false`:** `search_knowledge` (`src/voice_agent/tools.py`) trả `results=[]` khi không
   mục nào đạt `KB_MIN_SCORE`, nên LLM không có dữ liệu để bịa. Prompt bắt nói đúng câu
@@ -73,9 +77,11 @@ AGENT_PERSONA=Bạn thân thiện, nói ngắn gọn như một trợ giảng. K
 Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot (bấm giờ hoặc đọc TTFB
 trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
 
+Cách đo: latency TB = thời gian hệ thống trung bình từ log Pipecat (mốc "User stopped speaking" → "Bot started speaking", mốc đầu chỉ có sau khi STT xong) + STT TTFB trung bình + `VAD_STOP_SECS`. Bot tự ghi log debug mỗi phiên ra `logs/run-<session>.log`; lệnh `voice-agent latency logs/run-<session>.log` in từng lượt, TB và p90 (code: `src/voice_agent/latency.py`). Số lần bị cắt lời do người nói tự ghi nhận. 5 câu cố định: deadline, video demo, số cấu hình tuning, giá vàng (ngoài phạm vi), hôm nay thứ mấy.
+
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline: Groq + Piper, `VAD_STOP_SECS=0.2` | TODO | TODO | TODO | TODO |
+| 0 | Baseline: Groq + Piper, `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7` | ≈ 3,5 | 0 | 2 / 5 | Hệ thống 2,04 s ("User stopped" → "Bot started") + STT TTFB 1,22 s + VAD 0,2 s. 3 câu sai đều do STT: "tuning" → "Tấn Nính", "giá vàng" → "Dạ vang" (LLM gọi nhầm `get_current_time`). Câu có tool chậm hơn (2–3,9 s). Phiên `4c12fc5b` |
 | 1 | TODO | TODO | TODO | TODO | TODO |
 | 2 | TODO | TODO | TODO | TODO | TODO |
 | 3 | TODO | TODO | TODO | TODO | TODO |
@@ -86,11 +92,11 @@ Kết luận cấu hình chốt và trade-off: TODO
 
 | Tình huống | Hành vi mong muốn | Đã kiểm tra? |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Offline: 4/4 câu ngoài phạm vi trả `found=false` (`voice-agent eval`). Bằng giọng: TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn (quy tắc 6 trong prompt) | TODO |
-| Người dùng ngắt lời | Bot dừng phát ngay, nghe câu mới; transcript ghi `interrupted=true` | TODO |
-| Provider lỗi 401/429/timeout | Báo lỗi trước khi chạy: `voice-agent check --online` in "key bị từ chối" hoặc "hết quota"; lỗi giữa phiên hiện trong log terminal | TODO |
-| Người dùng im lặng lâu | Bot chờ, không tự nói (chưa làm bonus D) | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | Có. Offline: 4/4 câu `found=false` (`voice-agent eval`). Bằng giọng (phiên `4c12fc5b`): "giá vàng" bị STT nghe thành "Dạ vang" và LLM đọc giờ → đã sửa prompt; chạy lại cùng câu trên Groq: 3/3 từ chối đúng |
+| STT nghe sai / câu mơ hồ | Đoán ý gần nhất; không đoán được thì hỏi lại một câu ngắn (quy tắc 6) | Có. "Tấn Nính phải thử mậy cậu hình" → "Bạn có thể nói rõ hơn câu hỏi của mình được không?" (phiên `4c12fc5b`); không bịa câu trả lời |
+| Người dùng ngắt lời | Bot dừng phát ngay, nghe câu mới; transcript ghi `interrupted=true` | Có. Phiên `8d104647`: 4 lượt `interrupted=true`, log có `broadcasting interruption`. Rủi ro: tiếng nền cũng ngắt được bot → dùng tai nghe |
+| Provider lỗi 401/429/timeout | Báo lỗi trước khi chạy: `voice-agent check --online` in "key bị từ chối" hoặc "hết quota"; lỗi giữa phiên hiện trong log terminal | Có (trước khi chạy). Key Groq giả → `✗ groq: key bị từ chối (HTTP 401)`; thiếu key → `Thiếu GROQ_API_KEY`; endpoint chết → `không kết nối được (ConnectError)`. Chưa gặp 429/timeout giữa phiên |
+| Người dùng im lặng lâu | Bot chờ, không tự nói (chưa làm bonus D) | Có. Phiên `4c12fc5b`: im lặng 130 giây sau lượt bot cuối, bot không nói gì |
 
 ## 6. Reproducibility
 
@@ -99,4 +105,6 @@ Kết luận cấu hình chốt và trade-off: TODO
   Giọng Piper (~63MB) tự tải về `~/.cache/pipecat/piper` ở lần chạy đầu.
 - Lệnh: `voice-agent check --online` → `voice-agent run` → mở `http://localhost:7860/client`.
 - Kiểm tra offline: `ruff check .`, `pytest -q`, `voice-agent eval`, `voice-agent submission-check`.
-- Điều kiện đo latency: TODO
+- Điều kiện đo latency: laptop Intel Core i5-10300H, RAM 16 GB, Windows 11; mạng Wi-Fi; Groq (STT, LLM) là
+  dịch vụ cloud, Piper chạy trên CPU của máy; trình duyệt Chrome tại `localhost:7860/client`; log debug
+  của Pipecat (`enable_metrics=True`). Số liệu lấy từ log terminal của từng phiên (`logs/`, không commit).
