@@ -2,9 +2,9 @@
 
 ## Người nộp
 
-- Họ tên và MSSV (hoặc tên nhóm):
-- Lớp (L3A / L3B):
-- Domain đã chọn:
+- Họ tên và MSSV (hoặc tên nhóm): Nguyễn Cảnh Hiếu - 2A202603667
+- Lớp (L3A / L3B): L3A
+- Domain đã chọn: Trợ lý quy chế và hướng dẫn nộp bài Lab Day 26 (nguồn: tài liệu chính thức của lab)
 
 ## Video demo
 
@@ -17,6 +17,6 @@ Link video: <dán link Google Drive vào đây>
 
 | Công cụ | Dùng cho phần nào |
 | --- | --- |
-| | |
+| Claude Code (Claude Opus) | Đọc đề, soạn nháp `knowledge/faq.md` từ tài liệu lab, viết `eval/questions.json`, viết code và test bonus B (`get_current_time`), soạn nháp các mục không cần đo của `ARCHITECTURE.md` |
 
-Không dùng AI thì ghi "Không sử dụng".
+Số liệu latency, transcript và kết quả đánh giá bằng giọng nói do tôi tự đo, không do AI tạo ra.
