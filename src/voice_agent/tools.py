@@ -6,6 +6,7 @@ cho Pipecat (``knowledge_tool_schema`` + ``make_knowledge_handler``) chỉ là l
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from loguru import logger
@@ -14,6 +15,11 @@ from .config import AgentConfig
 from .knowledge import KnowledgeBase
 
 SEARCH_KNOWLEDGE = "search_knowledge"
+GET_CURRENT_TIME = "get_current_time"
+
+# Giờ Việt Nam cố định UTC+7 (không có giờ mùa hè), không cần gói tzdata trên Windows.
+VN_TZ = timezone(timedelta(hours=7), "GMT+7")
+WEEKDAYS_VI = ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật")
 
 
 def search_knowledge(kb: KnowledgeBase, cfg: AgentConfig, query: str) -> dict[str, Any]:
@@ -59,6 +65,43 @@ def make_knowledge_handler(kb: KnowledgeBase, cfg: AgentConfig):
             result["found"],
             result["results"][0]["score"] if result["results"] else None,
         )
+        await params.result_callback(result)
+
+    return handler
+
+
+def get_current_time(now: datetime | None = None) -> dict[str, Any]:
+    """Ngày giờ hiện tại theo giờ Việt Nam, viết sẵn dạng đọc được cho TTS.
+
+    Nhận ``now`` làm tham số để test offline mà không phụ thuộc đồng hồ thật.
+    """
+    now = (now or datetime.now(VN_TZ)).astimezone(VN_TZ)
+    return {
+        "weekday": WEEKDAYS_VI[now.weekday()],
+        "date": f"ngày {now.day} tháng {now.month} năm {now.year}",
+        "time": f"{now.hour} giờ {now.minute:02d} phút",
+        "timezone": "giờ Việt Nam, GMT+7",
+    }
+
+
+def time_tool_schema():
+    from pipecat.adapters.llm.schemas.function_schema import FunctionSchema
+
+    return FunctionSchema(
+        name=GET_CURRENT_TIME,
+        description=(
+            "Lấy thứ, ngày và giờ hiện tại theo giờ Việt Nam. Gọi khi người dùng hỏi hôm nay, "
+            "bây giờ, mấy giờ rồi, hoặc cần biết thời điểm hiện tại để so với hạn nộp bài."
+        ),
+        properties={},
+        required=[],
+    )
+
+
+def make_time_handler():
+    async def handler(params) -> None:
+        result = get_current_time()
+        logger.info("tool={} result={}", GET_CURRENT_TIME, result)
         await params.result_callback(result)
 
     return handler
