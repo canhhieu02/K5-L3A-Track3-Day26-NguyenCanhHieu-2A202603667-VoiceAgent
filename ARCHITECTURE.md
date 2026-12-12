@@ -11,7 +11,7 @@ không ghi API key. `voice-agent submission-check` fail nếu còn chữ `TODO`.
 flowchart LR
     MIC(["🎙️ Mic trình duyệt"]) -->|WebRTC| IN["transport.input"]
     IN --> STT["STT · Groq<br/>whisper-large-v3-turbo"]
-    STT --> UA["user aggregator<br/>Silero VAD + smart-turn"]
+    STT --> F["lọc câu ảo"] --> UA["user aggregator<br/>Silero VAD + smart-turn"]
     UA --> LLM["LLM · Groq<br/>openai/gpt-oss-120b"]
     LLM <-->|tool| KB[("search_knowledge<br/>knowledge/faq.md · 20 mục")]
     LLM <-->|tool| CLK["get_current_time<br/>giờ Việt Nam"]
@@ -39,7 +39,8 @@ flowchart LR
 | STT | Groq `whisper-large-v3-turbo` | `STT_PROVIDER=groq`, `AGENT_LANGUAGE=vi`, `STT_PROMPT` (thuật ngữ của lab) | Free tier của Groq, không tốn tiền; Whisper nhận dạng được tiếng Việt. Cấu hình OpenAI `gpt-4o-transcribe` vẫn dùng được qua `.env` |
 | LLM | Groq `openai/gpt-oss-120b` | `LLM_PROVIDER=groq`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300`, `reasoning_effort=low` | Cùng key Groq với STT; có function calling; mức suy luận low để token đầu nhanh; nhiệt độ thấp để bám tài liệu |
 | TTS | Piper offline, giọng `vi_VN-25hours_single-low` | `TTS_PROVIDER=piper`, `TTS_SPEED=1.0` (đổi thành `length_scale = 1 / TTS_SPEED`) | Miễn phí, không cần key, chạy trên CPU. Thử offline: tổng hợp 5,12 giây âm thanh mất 0,25 giây. Giọng `vi_VN-vais1000-medium` bị loại vì báo `Missing phoneme` (mất thanh điệu) |
-| VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Giá trị `VAD_STOP_SECS` cuối cùng chọn theo bảng tuning ở mục 4 |
+| VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.8`, `ALLOW_INTERRUPTIONS=true` | Chọn theo bảng tuning ở mục 4 (cấu hình #3) |
+| Lọc câu ảo | `HallucinationFilter` (`src/voice_agent/stt_filter.py`), đặt giữa STT và user aggregator | Danh sách câu ảo + `STT_PROMPT` | Whisper sinh câu kiểu "Hãy subscribe cho kênh…" khi chỉ có tiếng nền; bộ lọc bỏ câu đó trước khi tới LLM |
 | Knowledge base | 20 mục, nguồn: tài liệu chính thức của lab trong repo | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | `voice-agent eval` đạt 100% (24/24) với ngưỡng mặc định, không cần chỉnh |
 | Tool thứ hai | `get_current_time` (bonus B) | Không có tham số, UTC+7 cố định | Câu hỏi kiểu "bây giờ còn kịp nộp không" cần thời điểm hiện tại, KB tĩnh không có |
 
@@ -82,11 +83,17 @@ Cách đo: latency TB = thời gian hệ thống trung bình từ log Pipecat (m
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
 | 0 | Baseline: Groq + Piper, `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.7` | ≈ 3,5 | 0 | 2 / 5 | Hệ thống 2,04 s ("User stopped" → "Bot started") + STT TTFB 1,22 s + VAD 0,2 s. 3 câu sai đều do STT: "tuning" → "Tấn Nính", "giá vàng" → "Dạ vang" (LLM gọi nhầm `get_current_time`). Câu có tool chậm hơn (2–3,9 s). Phiên `4c12fc5b` |
-| 1 | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO | TODO |
+| 1 | `STT_MODEL=whisper-large-v3` (bản không turbo), còn lại như #0 | ≈ 3,6 | 0 | 2 / 5 | Hệ thống 2,00 s + STT TTFB 1,37 s (log chỉ có 2 giá trị) + VAD 0,2 s. STT **không** tốt hơn: "deadline" → "Bịt lại" (bot đọc giờ còn lại, không nói 23 giờ 59), "tuning…" mất hẳn, thay bằng câu ảo "Hãy subscribe cho kênh Ghiền Mì Gõ" và bot **lặp lại** câu đó, "giá vàng" → "Dạ vang" (bot hỏi lại, không còn đọc giờ nhờ prompt mới). Đúng: video demo, thứ mấy. Phiên `a1d7a571` |
+| 2 | `VAD_STOP_SECS=0.6`, còn lại như #0 | ≈ 5,2 | 0 | 3 / 5 | Hệ thống 2,91 s + STT TTFB 1,67 s (log chỉ có 1 giá trị) + VAD 0,6 s. Chậm hơn rõ: chờ im lặng lâu hơn và hệ thống cũng chậm hơn (2 câu > 3,8 s). Đúng: deadline ("Đít là nộp bài" vẫn tìm ra), video demo, thứ mấy. Sai: "tuning…" thành "Hỏi đáp về quy chế lạc của mình", tức Whisper **chép lại phần đầu `STT_PROMPT`**; "giá vàng" → "Dạ Vang… báo nhiễu", bot trả lời về hạn nộp thay vì từ chối. Không bị cắt lời, giống #0 nên 0,6 s không đổi được gì ở mặt này. Phiên `f5c64af6` |
+| 3 | `VAD_CONFIDENCE=0.8`, còn lại như #0 | ≈ 3,6 | 0 | 2 / 5 | Hệ thống 2,06 s + STT TTFB 1,29 s (n=4) + VAD 0,2 s. **Không có lượt ảo nào** (#0 có 2, #1 có 1, #2 có 1 lượt chép prompt) và là lần duy nhất STT nghe ra câu tuning ("Thế nên phải thử mấy cậu hình" → trả lời đúng ba cấu hình). Sai: "deadline hôm nay là 7 giờ" → bot từ chối; "Dạ vang" → bot đọc giờ còn lại (lỗi prompt vẫn lặp lại khi chạy thật); "Hôm nay thử mị" → bot nhắc lại câu trả lời tuning. Phiên `d5f3f9df` |
 
-Kết luận cấu hình chốt và trade-off: TODO
+Kết luận cấu hình chốt và trade-off: **chốt #3** — Groq `whisper-large-v3-turbo` + `openai/gpt-oss-120b` + Piper, `VAD_STOP_SECS=0.2`, `VAD_CONFIDENCE=0.8`, `ALLOW_INTERRUPTIONS=true`, cộng bộ lọc câu ảo sau STT (`src/voice_agent/stt_filter.py`).
+
+- `VAD_STOP_SECS=0.6` (#2) chậm thêm ≈ 1,7 s mà không bớt cắt lời (cả 4 cấu hình đều 0 lần), nên giữ 0,2 s.
+- `whisper-large-v3` (#1) không nghe tiếng Việt tốt hơn bản turbo trong 5 câu này, nên giữ turbo.
+- `VAD_CONFIDENCE=0.8` (#3) giữ nguyên latency của baseline mà loại hết các lượt ảo do tiếng nền. Đổi lại, nếu nói nhỏ quá thì VAD có thể bỏ qua câu nói.
+- Số câu đúng 2–3/5 ở mọi cấu hình chủ yếu do STT nghe sai từ tiếng Anh ("deadline", "tuning") và cụm "giá vàng". Mỗi cấu hình chỉ có 5 câu nên chênh 1 câu chưa đủ kết luận về độ chính xác.
+- Sau tuning thêm bộ lọc câu ảo (không phải biến tuning nên không đưa vào bảng). Chạy lại trên **toàn bộ 64 lượt người dùng thật** trong `logs/`: bỏ 19 lượt ảo ("Hãy subscribe cho kênh…", "Cảm ơn các bạn đã theo dõi", chép `STT_PROMPT`), cắt phần prompt bị chép ở 1 lượt có câu hỏi thật phía sau, không chặn câu hỏi nào. Có test trong `tests/test_stt_filter.py`.
 
 ## 5. Failure policy
 

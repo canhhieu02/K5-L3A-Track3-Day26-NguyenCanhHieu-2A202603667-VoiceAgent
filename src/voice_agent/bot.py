@@ -1,6 +1,6 @@
 """Voice agent hỏi đáp — pipeline Pipecat.
 
-    Mic ─► transport.input ─► STT ─► user aggregator ─► LLM (+tool search_knowledge)
+    Mic ─► transport.input ─► STT ─► lọc câu ảo ─► user aggregator ─► LLM (+tool search_knowledge)
          ─► TTS ─► transport.output ─► Loa
                                    └─► assistant aggregator (lưu lịch sử hội thoại)
 
@@ -33,6 +33,7 @@ from .config import AgentConfig, load_config
 from .knowledge import KnowledgeBase
 from .prompts import build_system_prompt
 from .services import build_llm, build_stt, build_tts, build_vad
+from .stt_filter import HallucinationFilter
 from .tools import (
     GET_CURRENT_TIME,
     SEARCH_KNOWLEDGE,
@@ -76,6 +77,7 @@ async def run_bot(transport: BaseTransport, runner_args: RunnerArguments, cfg: A
         [
             transport.input(),
             stt,
+            HallucinationFilter(cfg.stt_prompt),  # bỏ câu ảo của Whisper
             user_aggregator,
             llm,
             tts,
