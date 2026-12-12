@@ -51,6 +51,7 @@ quadrantChart
 | `LLM_MAX_TOKENS` | Câu trả lời dài → nói lâu, tốn tiền | 150 / 300 |
 | `KB_TOP_K` | Nhiều kết quả → prompt dài hơn, chậm hơn một chút | 1 / 3 |
 | `STT_PROVIDER=deepgram` | STT streaming, thường nhanh hơn | cần `DEEPGRAM_API_KEY` |
+| `STT_PROMPT` | Gợi ý thuật ngữ của domain cho Whisper (openai/groq): nghe đúng từ chuyên ngành, ít bịa chữ khi âm thanh không rõ | Để trống so với danh sách thuật ngữ |
 
 Đọc số đo: log terminal in dòng có `TTFB` cho từng service (bật bởi `enable_metrics=True`).
 

@@ -89,3 +89,35 @@ def test_check_online_skips_keyless_provider(free_env, monkeypatch, capsys):
     assert cli.main(["check", "--online"]) == 0
     out = capsys.readouterr().out
     assert "piper: chạy offline" in out and "groq: key hợp lệ" in out
+
+
+STT_PROMPT = "Hỏi đáp về lab Day 26: deadline nộp bài, repo GitHub, LMS, video demo."
+
+
+@pytest.mark.parametrize("provider", ["groq", "openai"])
+def test_stt_prompt_reaches_whisper_service(base_env, free_env, provider):
+    from voice_agent.services import build_stt
+
+    env = free_env if provider == "groq" else {**base_env, "STT_MODEL": ""}
+    cfg = load_config({**env, "STT_PROMPT": STT_PROMPT})
+    cfg.validate()
+    assert build_stt(cfg)._settings.prompt == STT_PROMPT
+
+
+def test_stt_prompt_is_optional(free_env):
+    from voice_agent.services import build_stt
+
+    cfg = load_config(free_env)
+    assert cfg.stt_prompt == ""
+    assert not build_stt(cfg)._settings.prompt
+
+
+def test_stt_prompt_rejected_for_deepgram(base_env):
+    env = {**base_env, "STT_PROVIDER": "deepgram", "DEEPGRAM_API_KEY": "dg-test"}
+    with pytest.raises(ConfigError, match="STT_PROMPT chỉ dùng được"):
+        load_config({**env, "STT_PROMPT": STT_PROMPT}).validate()
+
+
+def test_stt_prompt_too_long_is_rejected(free_env):
+    with pytest.raises(ConfigError, match="tối đa"):
+        load_config({**free_env, "STT_PROMPT": "từ " * 300}).validate()

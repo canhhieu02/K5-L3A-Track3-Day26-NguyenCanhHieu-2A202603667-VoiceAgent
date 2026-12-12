@@ -30,7 +30,7 @@ def build_stt(cfg: AgentConfig):
         return OpenAISTTService(
             api_key=cfg.api_key("openai"),
             settings=OpenAISTTService.Settings(
-                **_drop_empty(model=model, language=_language(cfg.language))
+                **_drop_empty(model=model, language=_language(cfg.language), prompt=cfg.stt_prompt)
             ),
         )
     if cfg.stt_provider == "deepgram":
@@ -48,7 +48,7 @@ def build_stt(cfg: AgentConfig):
         return GroqSTTService(
             api_key=cfg.api_key("groq"),
             settings=GroqSTTService.Settings(
-                **_drop_empty(model=model, language=_language(cfg.language))
+                **_drop_empty(model=model, language=_language(cfg.language), prompt=cfg.stt_prompt)
             ),
         )
     raise ValueError(f"STT provider không hỗ trợ: {cfg.stt_provider}")

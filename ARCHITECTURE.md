@@ -36,7 +36,7 @@ flowchart LR
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | Groq `whisper-large-v3-turbo` | `STT_PROVIDER=groq`, `AGENT_LANGUAGE=vi` | Free tier của Groq, không tốn tiền; Whisper nhận dạng được tiếng Việt. Cấu hình OpenAI `gpt-4o-transcribe` vẫn dùng được qua `.env` |
+| STT | Groq `whisper-large-v3-turbo` | `STT_PROVIDER=groq`, `AGENT_LANGUAGE=vi`, `STT_PROMPT` (thuật ngữ của lab) | Free tier của Groq, không tốn tiền; Whisper nhận dạng được tiếng Việt. Cấu hình OpenAI `gpt-4o-transcribe` vẫn dùng được qua `.env` |
 | LLM | Groq `openai/gpt-oss-120b` | `LLM_PROVIDER=groq`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300`, `reasoning_effort=low` | Cùng key Groq với STT; có function calling; mức suy luận low để token đầu nhanh; nhiệt độ thấp để bám tài liệu |
 | TTS | Piper offline, giọng `vi_VN-25hours_single-low` | `TTS_PROVIDER=piper`, `TTS_SPEED=1.0` (đổi thành `length_scale = 1 / TTS_SPEED`) | Miễn phí, không cần key, chạy trên CPU. Thử offline: tổng hợp 5,12 giây âm thanh mất 0,25 giây. Giọng `vi_VN-vais1000-medium` bị loại vì báo `Missing phoneme` (mất thanh điệu) |
 | VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Giá trị `VAD_STOP_SECS` cuối cùng chọn theo bảng tuning ở mục 4 |

@@ -44,6 +44,11 @@ DEFAULT_PIPER_VOICE = "vi_VN-25hours_single-low"
 
 PLACEHOLDER_KEYS = {"", "sk-replace_me", "replace_me"}
 
+# Whisper chỉ dùng khoảng 224 token cuối của prompt; giới hạn để tránh prompt bị cắt âm thầm.
+MAX_STT_PROMPT_CHARS = 600
+# STT có nhận prompt gợi ý từ vựng (đều là Whisper). Deepgram dùng cơ chế khác.
+STT_PROMPT_PROVIDERS = ("openai", "groq")
+
 
 class ConfigError(ValueError):
     """Cấu hình không hợp lệ. Thông báo liệt kê mọi lỗi tìm thấy."""
@@ -68,6 +73,7 @@ class AgentConfig:
 
     stt_provider: str = "openai"
     stt_model: str = ""
+    stt_prompt: str = ""
 
     tts_provider: str = "openai"
     tts_model: str = ""
@@ -114,6 +120,14 @@ class AgentConfig:
             errors.append(f"KNOWLEDGE_PATH không tồn tại: {self.knowledge_path}")
         if self.tts_provider == "cartesia" and not _looks_like_uuid(self.tts_voice):
             errors.append("TTS_VOICE với cartesia phải là voice id dạng UUID")
+        if self.stt_prompt and self.stt_provider not in STT_PROMPT_PROVIDERS:
+            errors.append(
+                f"STT_PROMPT chỉ dùng được với STT_PROVIDER {'/'.join(STT_PROMPT_PROVIDERS)}"
+            )
+        if len(self.stt_prompt) > MAX_STT_PROMPT_CHARS:
+            errors.append(
+                f"STT_PROMPT dài {len(self.stt_prompt)} ký tự, tối đa {MAX_STT_PROMPT_CHARS}"
+            )
         if self.tts_provider == "piper" and not _looks_like_piper_voice(self.tts_voice):
             errors.append(
                 f"TTS_VOICE với piper phải là tên giọng Piper, vd: {DEFAULT_PIPER_VOICE}"
@@ -135,7 +149,8 @@ class AgentConfig:
             "llm": f"{self.llm_provider}:{self.model_for('llm') or 'default'}"
             + (f" @ {self.llm_base_url}" if self.llm_base_url else ""),
             "llm params": f"temperature={self.llm_temperature}, max_tokens={self.llm_max_tokens}",
-            "stt": f"{self.stt_provider}:{self.model_for('stt') or 'default'}",
+            "stt": f"{self.stt_provider}:{self.model_for('stt') or 'default'}"
+            + (f" prompt={len(self.stt_prompt)} ký tự" if self.stt_prompt else ""),
             "tts": f"{self.tts_provider}:{self.model_for('tts') or 'default'} "
             f"voice={self.tts_voice} speed={self.tts_speed}",
             "vad": f"stop_secs={self.vad_stop_secs}, confidence={self.vad_confidence}",
@@ -183,6 +198,7 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         llm_max_tokens=_parse(errors, "LLM_MAX_TOKENS", get("LLM_MAX_TOKENS", "300"), int),
         stt_provider=get("STT_PROVIDER", "openai").lower() or "openai",
         stt_model=get("STT_MODEL"),
+        stt_prompt=get("STT_PROMPT"),
         tts_provider=tts_provider,
         tts_model=get("TTS_MODEL"),
         tts_voice=get("TTS_VOICE") or default_voice,
