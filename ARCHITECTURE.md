@@ -10,12 +10,12 @@ không ghi API key. `voice-agent submission-check` fail nếu còn chữ `TODO`.
 ```mermaid
 flowchart LR
     MIC(["🎙️ Mic trình duyệt"]) -->|WebRTC| IN["transport.input"]
-    IN --> STT["STT<br/>gpt-4o-transcribe"]
+    IN --> STT["STT · Groq<br/>whisper-large-v3-turbo"]
     STT --> UA["user aggregator<br/>Silero VAD + smart-turn"]
-    UA --> LLM["LLM<br/>gpt-4.1-mini"]
+    UA --> LLM["LLM · Groq<br/>openai/gpt-oss-120b"]
     LLM <-->|tool| KB[("search_knowledge<br/>knowledge/faq.md · 20 mục")]
     LLM <-->|tool| CLK["get_current_time<br/>giờ Việt Nam"]
-    LLM --> TTS["TTS<br/>gpt-realtime-2.1-mini"]
+    LLM --> TTS["TTS · Piper (offline)<br/>vi_VN-25hours_single-low"]
     TTS --> OUT["transport.output"] -->|WebRTC| SPK(["🔊 Loa"])
     OUT --> AA["assistant aggregator"]
     UA -.->|user| LOG[("logs/transcript-*.jsonl")]
@@ -36,9 +36,9 @@ flowchart LR
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | OpenAI `gpt-4o-transcribe` | `STT_PROVIDER=openai`, `AGENT_LANGUAGE=vi` | Chỉ cần một OpenAI key; nhận dạng tiếng Việt tốt, kể cả từ tiếng Anh xen vào (repo, deadline, LMS) |
-| LLM | OpenAI `gpt-4.1-mini` | `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300` | Hỗ trợ function calling ổn định, token đầu nhanh hơn `gpt-4.1`; nhiệt độ thấp để bám tài liệu |
-| TTS | OpenAI `gpt-realtime-2.1-mini`, giọng `marin` | `TTS_SPEED=1.0`, `TTS_INSTRUCTIONS` đọc tiếng Việt | Streaming, cùng key; giọng `marin` đọc tiếng Việt rõ |
+| STT | Groq `whisper-large-v3-turbo` | `STT_PROVIDER=groq`, `AGENT_LANGUAGE=vi` | Free tier của Groq, không tốn tiền; Whisper nhận dạng được tiếng Việt. Cấu hình OpenAI `gpt-4o-transcribe` vẫn dùng được qua `.env` |
+| LLM | Groq `openai/gpt-oss-120b` | `LLM_PROVIDER=groq`, `LLM_TEMPERATURE=0.3`, `LLM_MAX_TOKENS=300`, `reasoning_effort=low` | Cùng key Groq với STT; có function calling; mức suy luận low để token đầu nhanh; nhiệt độ thấp để bám tài liệu |
+| TTS | Piper offline, giọng `vi_VN-25hours_single-low` | `TTS_PROVIDER=piper`, `TTS_SPEED=1.0` (đổi thành `length_scale = 1 / TTS_SPEED`) | Miễn phí, không cần key, chạy trên CPU. Thử offline: tổng hợp 5,12 giây âm thanh mất 0,25 giây. Giọng `vi_VN-vais1000-medium` bị loại vì báo `Missing phoneme` (mất thanh điệu) |
 | VAD / turn-taking | Silero VAD + smart-turn của Pipecat | `VAD_STOP_SECS`, `VAD_CONFIDENCE=0.7`, `ALLOW_INTERRUPTIONS=true` | Giá trị `VAD_STOP_SECS` cuối cùng chọn theo bảng tuning ở mục 4 |
 | Knowledge base | 20 mục, nguồn: tài liệu chính thức của lab trong repo | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | `voice-agent eval` đạt 100% (24/24) với ngưỡng mặc định, không cần chỉnh |
 | Tool thứ hai | `get_current_time` (bonus B) | Không có tham số, UTC+7 cố định | Câu hỏi kiểu "bây giờ còn kịp nộp không" cần thời điểm hiện tại, KB tĩnh không có |
@@ -75,7 +75,7 @@ trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
 
 | # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
+| 0 | Baseline: Groq + Piper, `VAD_STOP_SECS=0.2` | TODO | TODO | TODO | TODO |
 | 1 | TODO | TODO | TODO | TODO | TODO |
 | 2 | TODO | TODO | TODO | TODO | TODO |
 | 3 | TODO | TODO | TODO | TODO | TODO |
@@ -94,8 +94,9 @@ Kết luận cấu hình chốt và trade-off: TODO
 
 ## 6. Reproducibility
 
-- Python 3.12.10 (Windows 11), `pipecat-ai` 1.18.0 (cài bằng `python -m pip install -e ".[dev]"`).
-- Model: STT `gpt-4o-transcribe`, LLM `gpt-4.1-mini`, TTS `gpt-realtime-2.1-mini` giọng `marin`.
+- Python 3.12.10 (Windows 11), `pipecat-ai` 1.18.0, `groq` 1.7.0, `piper-tts` 1.9.1 (cài bằng `python -m pip install -e ".[dev]"`).
+- Model: STT Groq `whisper-large-v3-turbo`, LLM Groq `openai/gpt-oss-120b`, TTS Piper `vi_VN-25hours_single-low`.
+  Giọng Piper (~63MB) tự tải về `~/.cache/pipecat/piper` ở lần chạy đầu.
 - Lệnh: `voice-agent check --online` → `voice-agent run` → mở `http://localhost:7860/client`.
 - Kiểm tra offline: `ruff check .`, `pytest -q`, `voice-agent eval`, `voice-agent submission-check`.
 - Điều kiện đo latency: TODO

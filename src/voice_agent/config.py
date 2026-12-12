@@ -6,15 +6,17 @@ Module này thuần Python, không import Pipecat, để test nhanh và không c
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-LLM_PROVIDERS = ("openai", "anthropic")
-STT_PROVIDERS = ("openai", "deepgram")
-TTS_PROVIDERS = ("openai", "cartesia")
+LLM_PROVIDERS = ("openai", "anthropic", "groq")
+STT_PROVIDERS = ("openai", "deepgram", "groq")
+# piper chạy offline trên máy, không cần API key.
+TTS_PROVIDERS = ("openai", "cartesia", "piper")
 
 # Provider -> biến môi trường chứa API key.
 API_KEY_ENV = {
@@ -22,16 +24,23 @@ API_KEY_ENV = {
     "anthropic": "ANTHROPIC_API_KEY",
     "deepgram": "DEEPGRAM_API_KEY",
     "cartesia": "CARTESIA_API_KEY",
+    "groq": "GROQ_API_KEY",
 }
 
 DEFAULT_MODELS = {
     ("llm", "openai"): "gpt-4.1-mini",
     ("llm", "anthropic"): "",  # để Pipecat chọn mặc định
+    ("llm", "groq"): "openai/gpt-oss-120b",
     ("stt", "openai"): "gpt-4o-transcribe",
     ("stt", "deepgram"): "nova-3",
+    ("stt", "groq"): "whisper-large-v3-turbo",
     ("tts", "openai"): "gpt-realtime-2.1-mini",
     ("tts", "cartesia"): "",  # để Pipecat chọn mặc định
+    ("tts", "piper"): "",  # Piper chọn model theo TTS_VOICE
 }
+
+# Giọng tiếng Việt của Piper đã thử: đọc đủ thanh điệu, không báo "Missing phoneme".
+DEFAULT_PIPER_VOICE = "vi_VN-25hours_single-low"
 
 PLACEHOLDER_KEYS = {"", "sk-replace_me", "replace_me"}
 
@@ -105,6 +114,10 @@ class AgentConfig:
             errors.append(f"KNOWLEDGE_PATH không tồn tại: {self.knowledge_path}")
         if self.tts_provider == "cartesia" and not _looks_like_uuid(self.tts_voice):
             errors.append("TTS_VOICE với cartesia phải là voice id dạng UUID")
+        if self.tts_provider == "piper" and not _looks_like_piper_voice(self.tts_voice):
+            errors.append(
+                f"TTS_VOICE với piper phải là tên giọng Piper, vd: {DEFAULT_PIPER_VOICE}"
+            )
 
         for provider in sorted(self.required_providers()):
             env_name = API_KEY_ENV.get(provider)
@@ -130,6 +143,7 @@ class AgentConfig:
             **{
                 API_KEY_ENV[p]: mask_secret(self.api_key(p))
                 for p in sorted(self.required_providers())
+                if p in API_KEY_ENV
             },
         }
 
@@ -151,6 +165,9 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
     if not knowledge.is_absolute():
         knowledge = PROJECT_ROOT / knowledge
 
+    tts_provider = get("TTS_PROVIDER", "openai").lower() or "openai"
+    default_voice = DEFAULT_PIPER_VOICE if tts_provider == "piper" else "marin"
+
     cfg = AgentConfig(
         agent_name=get("AGENT_NAME", "Trợ lý Day 26"),
         language=get("AGENT_LANGUAGE", "vi") or "vi",
@@ -166,9 +183,9 @@ def load_config(env: Mapping[str, str] | None = None) -> AgentConfig:
         llm_max_tokens=_parse(errors, "LLM_MAX_TOKENS", get("LLM_MAX_TOKENS", "300"), int),
         stt_provider=get("STT_PROVIDER", "openai").lower() or "openai",
         stt_model=get("STT_MODEL"),
-        tts_provider=get("TTS_PROVIDER", "openai").lower() or "openai",
+        tts_provider=tts_provider,
         tts_model=get("TTS_MODEL"),
-        tts_voice=get("TTS_VOICE", "marin"),
+        tts_voice=get("TTS_VOICE") or default_voice,
         tts_speed=_parse(errors, "TTS_SPEED", get("TTS_SPEED", "1.0"), float),
         tts_instructions=get("TTS_INSTRUCTIONS"),
         vad_stop_secs=_parse(errors, "VAD_STOP_SECS", get("VAD_STOP_SECS", "0.2"), float),
@@ -219,6 +236,11 @@ def _check_choice(errors: list[str], name: str, value: str, allowed: tuple[str, 
 def _check_range(errors: list[str], name: str, value: float, lo: float, hi: float) -> None:
     if not lo <= value <= hi:
         errors.append(f"{name}={value} phải nằm trong [{lo}, {hi}]")
+
+
+def _looks_like_piper_voice(value: str) -> bool:
+    """Tên giọng Piper: <ngôn ngữ>_<VÙNG>-<tên>-<chất lượng>, vd: vi_VN-25hours_single-low."""
+    return re.fullmatch(r"[a-z]{2,3}_[A-Z]{2}-[\w.]+-(x_low|low|medium|high)", value) is not None
 
 
 def _looks_like_uuid(value: str) -> bool:

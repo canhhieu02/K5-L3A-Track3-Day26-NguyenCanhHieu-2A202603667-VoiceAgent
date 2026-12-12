@@ -42,6 +42,15 @@ def build_stt(cfg: AgentConfig):
                 **_drop_empty(model=model, language=_language(cfg.language))
             ),
         )
+    if cfg.stt_provider == "groq":
+        from pipecat.services.groq.stt import GroqSTTService
+
+        return GroqSTTService(
+            api_key=cfg.api_key("groq"),
+            settings=GroqSTTService.Settings(
+                **_drop_empty(model=model, language=_language(cfg.language))
+            ),
+        )
     raise ValueError(f"STT provider không hỗ trợ: {cfg.stt_provider}")
 
 
@@ -65,6 +74,15 @@ def build_llm(cfg: AgentConfig, system_instruction: str):
         return AnthropicLLMService(
             api_key=cfg.api_key("anthropic"),
             settings=AnthropicLLMService.Settings(**common),
+        )
+    if cfg.llm_provider == "groq":
+        from pipecat.services.groq.llm import GroqLLMService
+
+        # Model GPT-OSS "suy nghĩ" trước khi trả lời; mức low giữ độ trễ thấp cho voice.
+        reasoning = "low" if common.get("model", "").startswith("openai/gpt-oss") else None
+        return GroqLLMService(
+            api_key=cfg.api_key("groq"),
+            settings=GroqLLMService.Settings(**common, **_drop_empty(reasoning_effort=reasoning)),
         )
     raise ValueError(f"LLM provider không hỗ trợ: {cfg.llm_provider}")
 
@@ -93,6 +111,16 @@ def build_tts(cfg: AgentConfig):
             api_key=cfg.api_key("cartesia"),
             settings=CartesiaTTSService.Settings(
                 **_drop_empty(model=model, voice=cfg.tts_voice, language=_language(cfg.language))
+            ),
+        )
+    if cfg.tts_provider == "piper":
+        from pipecat.services.piper.tts import PiperTTSService
+
+        # Piper chạy offline; lần đầu tự tải giọng (~60MB) về ~/.cache/pipecat/piper.
+        # length_scale < 1 là đọc nhanh hơn, nên lấy nghịch đảo của TTS_SPEED.
+        return PiperTTSService(
+            settings=PiperTTSService.Settings(
+                voice=cfg.tts_voice, length_scale=round(1 / cfg.tts_speed, 3)
             ),
         )
     raise ValueError(f"TTS provider không hỗ trợ: {cfg.tts_provider}")
