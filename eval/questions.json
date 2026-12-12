@@ -1,7 +1,7 @@
 [
   {"question": "deadline nop bai may gio", "expect": "Hạn chót deadline nộp bài lab là mấy giờ, ngày nào?"},
   {"question": "nếu mình nộp trễ thì có sao không", "expect": "Nộp bài muộn, nộp trễ sau deadline thì bị xử lý thế nào?"},
-  {"question": "nộp link repo lên chỗ nào vậy", "expect": "Nộp bài lab ở đâu?"},
+  {"question": "nộp link repo lên chỗ nào vậy", "expect": "Nộp bài lab ở đâu, nơi nộp link repo là chỗ nào?"},
   {"question": "ten repo dat sao cho dung mau", "expect": "Đặt tên repo GitHub như thế nào cho đúng?"},
   {"question": "được làm theo nhóm mấy người", "expect": "Lab làm cá nhân hay làm nhóm, nhóm mấy người?"},
   {"question": "video demo phải có những cảnh gì", "expect": "Video demo cần quay những tình huống nào?"},

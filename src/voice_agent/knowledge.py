@@ -27,6 +27,8 @@ from pathlib import Path
 _STOPWORD_TEXT = (
     "la gi cua va co khong the nao nhu cho voi duoc mot cac nhung toi minh ban "
     "em anh chi a oi nhe ha vay thi ma de o tai sao bao nhieu hay lam ra"
+    # Tên lab: mục nào cũng nói về lab nên không phân biệt được; LLM hay tự thêm vào truy vấn.
+    " lab day 26"
 )
 STOPWORDS = frozenset(_STOPWORD_TEXT.split(" "))
 

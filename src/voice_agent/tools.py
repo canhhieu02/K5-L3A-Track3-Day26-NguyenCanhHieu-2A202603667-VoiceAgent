@@ -47,7 +47,10 @@ def knowledge_tool_schema():
         properties={
             "query": {
                 "type": "string",
-                "description": "Câu hỏi của người dùng, viết lại ngắn gọn, đủ từ khoá.",
+                "description": (
+                    "Câu hỏi của người dùng, giữ gần nguyên văn, chỉ sửa từ nghe nhầm. "
+                    "Không thêm tên lab hay chữ 'Lab Day 26'."
+                ),
             }
         },
         required=["query"],

@@ -10,7 +10,7 @@ Hạn nộp là hai mươi ba giờ năm mươi chín phút ngày làm lab, theo
 ## Nộp bài muộn, nộp trễ sau deadline thì bị xử lý thế nào?
 Bài nộp sau deadline, kể cả sau khi đã được gia hạn, sẽ được xử lý theo quy định của coach và của chương trình.
 
-## Nộp bài lab ở đâu?
+## Nộp bài lab ở đâu, nơi nộp link repo là chỗ nào?
 Mỗi cá nhân tự nộp đường link repo GitHub lên LMS, kể cả khi làm nhóm. Ai không nộp trên LMS thì bị tính là chưa nộp bài.
 
 ## Đặt tên repo GitHub như thế nào cho đúng?
